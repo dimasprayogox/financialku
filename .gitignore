@@ -1,0 +1,7 @@
+# Docs and markdown files
+docs/
+*.md
+.opencode/
+node_modules/
+graphify-out/
+.env
