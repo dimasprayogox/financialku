@@ -34,10 +34,10 @@ func main() {
 	}
 
 	var otpSender service.OTPSender
-	if cfg.ResendAPIKey != "" {
-		otpSender = mailer.New(cfg.ResendAPIKey, cfg.MailFrom)
+	if cfg.SMTPHost != "" && cfg.SMTPUsername != "" && cfg.SMTPPassword != "" {
+		otpSender = mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom)
 	} else {
-		log.Warn("RESEND_API_KEY kosong, OTP tidak akan terkirim")
+		log.Warn("SMTP belum dikonfigurasi, OTP tidak akan terkirim")
 	}
 
 	authService := service.NewAuthService(db, cfg, otpSender)

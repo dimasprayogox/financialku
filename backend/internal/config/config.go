@@ -28,8 +28,11 @@ type Config struct {
 
 	RefreshTTL time.Duration
 
-	ResendAPIKey string
-	MailFrom     string
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
 	OTPTTL       time.Duration
 	OTPMaxTries  int
 }
@@ -54,8 +57,11 @@ func Load() Config {
 		ResetToken: 32,
 		RefreshTTL: 30 * 24 * time.Hour,
 
-		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
-		MailFrom:     env("MAIL_FROM", "onboarding@resend.dev"),
+		SMTPHost:     os.Getenv("SMTP_HOST"),
+		SMTPPort:     env("SMTP_PORT", "587"),
+		SMTPUsername: os.Getenv("SMTP_USERNAME"),
+		SMTPPassword: os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:     os.Getenv("SMTP_FROM"),
 		OTPTTL:       10 * time.Minute,
 		OTPMaxTries:  5,
 	}

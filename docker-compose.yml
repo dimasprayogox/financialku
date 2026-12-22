@@ -1,0 +1,78 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: financialku-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+      POSTGRES_DB: ${DB_NAME:-financialku}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./backend/internal/database/migrations:/migrations:ro
+    ports:
+      - "${DB_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-financialku}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - financialku
+
+  be:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: financialku-be
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-Financialku}
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: ${APP_PORT:-3000}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      DB_NAME: ${DB_NAME:-financialku}
+      DB_SSLMODE: disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      FRONTEND_RESET_URL: ${FRONTEND_RESET_URL:-http://localhost/reset-password}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    ports:
+      - "${BE_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - financialku
+
+  fe:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: financialku-fe
+    restart: unless-stopped
+    depends_on:
+      - be
+    ports:
+      - "${FE_PORT:-80}:80"
+    networks:
+      - financialku
+
+volumes:
+  db_data:
+
+networks:
+  financialku:
+    driver: bridge
