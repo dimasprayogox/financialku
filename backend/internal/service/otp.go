@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"strings"
 	"time"
@@ -18,10 +19,11 @@ import (
 )
 
 var (
-	ErrInvalidOTP   = errors.New("kode OTP tidak valid atau kedaluwarsa")
-	ErrOTPTooMany   = errors.New("terlalu banyak percobaan, minta kode baru")
-	ErrOTPThrottled = errors.New("tunggu sebelum meminta kode baru")
-	ErrOTPRequired  = errors.New("verifikasi OTP diperlukan")
+	ErrInvalidOTP    = errors.New("kode OTP tidak valid atau kedaluwarsa")
+	ErrOTPTooMany    = errors.New("terlalu banyak percobaan, minta kode baru")
+	ErrOTPThrottled  = errors.New("tunggu sebelum meminta kode baru")
+	ErrOTPRequired   = errors.New("verifikasi OTP diperlukan")
+	ErrOTPSendFailed = errors.New("gagal mengirim kode OTP ke email")
 )
 
 // ponytail: no Redis; OTP request throttle uses last row created_at in DB
@@ -91,7 +93,11 @@ func (s *AuthService) sendOTP(email, purpose string, payload any) error {
 	if s.mailer == nil {
 		return nil
 	}
-	return s.mailer.SendOTP(email, purpose, code)
+	if err := s.mailer.SendOTP(email, purpose, code); err != nil {
+		slog.Error("send OTP email failed", "email", email, "purpose", purpose, "error", err)
+		return ErrOTPSendFailed
+	}
+	return nil
 }
 
 func (s *AuthService) RequestRegisterOTP(in RegisterInput) error {

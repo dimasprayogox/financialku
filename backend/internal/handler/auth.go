@@ -19,15 +19,20 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 }
 
 type registerRequest struct {
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	Password        string `json:"password"`
+	ConfirmPassword string `json:"confirm_password"`
 }
 
 func (h *AuthHandler) RequestRegisterOTP(c fiber.Ctx) error {
 	var req registerRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+	}
+
+	if req.Password != req.ConfirmPassword {
+		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "konfirmasi password tidak sama"})
 	}
 
 	err := h.svc.RequestRegisterOTP(service.RegisterInput{
@@ -39,8 +44,14 @@ func (h *AuthHandler) RequestRegisterOTP(c fiber.Ctx) error {
 			return response.Error(c, fiber.StatusConflict, err.Error())
 		case errors.Is(err, service.ErrOTPThrottled):
 			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
-		case errors.Is(err, service.ErrInvalidName), errors.Is(err, service.ErrInvalidEmail), errors.Is(err, service.ErrWeakPassword):
-			return response.ValidationError(c, "Validation failed", map[string]string{"input": err.Error()})
+		case errors.Is(err, service.ErrInvalidName):
+			return response.ValidationError(c, "Validation failed", map[string]string{"name": err.Error()})
+		case errors.Is(err, service.ErrInvalidEmail):
+			return response.ValidationError(c, "Validation failed", map[string]string{"email": err.Error()})
+		case errors.Is(err, service.ErrWeakPassword):
+			return response.ValidationError(c, "Validation failed", map[string]string{"password": err.Error()})
+		case errors.Is(err, service.ErrOTPSendFailed):
+			return response.Error(c, fiber.StatusBadGateway, err.Error())
 		default:
 			return response.Error(c, fiber.StatusInternalServerError, "gagal mengirim kode OTP")
 		}
@@ -90,6 +101,8 @@ func (h *AuthHandler) RequestLoginOTP(c fiber.Ctx) error {
 			return response.Error(c, fiber.StatusUnauthorized, err.Error())
 		case errors.Is(err, service.ErrOTPThrottled):
 			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
+		case errors.Is(err, service.ErrOTPSendFailed):
+			return response.Error(c, fiber.StatusBadGateway, err.Error())
 		default:
 			return response.Error(c, fiber.StatusInternalServerError, "gagal mengirim kode OTP")
 		}
@@ -213,23 +226,28 @@ func (h *AuthHandler) ForgotPassword(c fiber.Ctx) error {
 		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
 	}
 
-	token, err := h.svc.ForgotPassword(req.Email)
+	err := h.svc.ForgotPassword(req.Email)
 	if err != nil {
-		return response.Error(c, fiber.StatusInternalServerError, "gagal memproses permintaan")
+		switch {
+		case errors.Is(err, service.ErrInvalidEmail):
+			return response.ValidationError(c, "Validation failed", map[string]string{"email": err.Error()})
+		case errors.Is(err, service.ErrOTPThrottled):
+			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
+		case errors.Is(err, service.ErrOTPSendFailed):
+			return response.Error(c, fiber.StatusBadGateway, err.Error())
+		default:
+			return response.Error(c, fiber.StatusInternalServerError, "gagal memproses permintaan")
+		}
 	}
 
-	data := fiber.Map{}
-	if token != "" {
-		// ponytail: token dikembalikan langsung, ganti dengan pengiriman email SMTP saat konfigurasi SMTP tersedia
-		data["reset_token"] = token
-	}
-
-	return response.Success(c, fiber.StatusOK, "If the email is registered, a reset link has been sent", data)
+	return response.Success(c, fiber.StatusOK, "If the email is registered, a reset code has been sent", nil)
 }
 
 type resetPasswordRequest struct {
-	Token       string `json:"token"`
-	NewPassword string `json:"new_password"`
+	Email           string `json:"email"`
+	Code            string `json:"code"`
+	NewPassword     string `json:"new_password"`
+	ConfirmPassword string `json:"confirm_password"`
 }
 
 func (h *AuthHandler) ResetPassword(c fiber.Ctx) error {
@@ -238,11 +256,17 @@ func (h *AuthHandler) ResetPassword(c fiber.Ctx) error {
 		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
 	}
 
-	err := h.svc.ResetPassword(service.ResetPasswordInput{Token: req.Token, NewPassword: req.NewPassword})
+	if req.NewPassword != req.ConfirmPassword {
+		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "konfirmasi password tidak sama"})
+	}
+
+	err := h.svc.ResetPassword(service.ResetPasswordInput{Email: req.Email, Code: req.Code, NewPassword: req.NewPassword})
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrInvalidResetToken):
-			return response.Error(c, fiber.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrInvalidOTP):
+			return response.Error(c, fiber.StatusUnprocessableEntity, err.Error())
+		case errors.Is(err, service.ErrOTPTooMany):
+			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
 		case errors.Is(err, service.ErrWeakPassword):
 			return response.ValidationError(c, "Validation failed", map[string]string{"new_password": err.Error()})
 		default:
