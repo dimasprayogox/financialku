@@ -17,7 +17,6 @@ import (
 var (
 	ErrInvalidCredentials = errors.New("email atau password salah")
 	ErrEmailRegistered    = errors.New("email sudah terdaftar")
-	ErrInvalidResetToken  = errors.New("token reset tidak valid atau kedaluwarsa")
 	ErrInvalidRefresh     = errors.New("refresh token tidak valid atau kedaluwarsa")
 	ErrInvalidName        = errors.New("nama wajib diisi")
 	ErrInvalidEmail       = errors.New("format email tidak valid")
@@ -140,33 +139,24 @@ func (s *AuthService) UpdateProfile(userID uuid.UUID, name, email string) (model
 	return model.AuthUser{ID: user.ID, Name: name, Email: email}, nil
 }
 
-func (s *AuthService) ForgotPassword(email string) (string, error) {
+func (s *AuthService) ForgotPassword(email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
-
+	if !validEmail(email) {
+		return ErrInvalidEmail
+	}
 	var user model.User
 	if err := s.db.Where("email = ?", email).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", nil
+			return nil
 		}
-		return "", err
+		return err
 	}
-
-	raw := randomToken(s.cfg.ResetToken)
-	token := model.PasswordResetToken{
-		ID:        uuid.New(),
-		UserID:    user.ID,
-		TokenHash: hashToken(raw),
-		ExpiresAt: time.Now().Add(s.cfg.ResetTTL),
-	}
-	if err := s.db.Create(&token).Error; err != nil {
-		return "", err
-	}
-
-	return raw, nil
+	return s.sendOTP(email, "reset", nil)
 }
 
 type ResetPasswordInput struct {
-	Token       string
+	Email       string
+	Code        string
 	NewPassword string
 }
 
@@ -174,14 +164,29 @@ func (s *AuthService) ResetPassword(in ResetPasswordInput) error {
 	if len(in.NewPassword) < 8 {
 		return ErrWeakPassword
 	}
-
-	hash := hashToken(in.Token)
+	email := strings.ToLower(strings.TrimSpace(in.Email))
 	now := time.Now()
 
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		var token model.PasswordResetToken
-		if err := tx.Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", hash, now).First(&token).Error; err != nil {
-			return ErrInvalidResetToken
+	var otpResult error
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		otp, err := lockValidOTP(tx, email, "reset", s.cfg.OTPMaxTries)
+		if err != nil {
+			return err
+		}
+		if !otpMatches(otp, in.Code) {
+			if err := tx.Model(&otp).Update("attempts", otp.Attempts+1).Error; err != nil {
+				return err
+			}
+			otpResult = ErrInvalidOTP
+			return nil
+		}
+
+		var user model.User
+		if err := tx.Where("email = ?", email).First(&user).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrInvalidOTP
+			}
+			return err
 		}
 
 		passwordHash, err := bcrypt.GenerateFromPassword([]byte(in.NewPassword), bcrypt.DefaultCost)
@@ -189,15 +194,18 @@ func (s *AuthService) ResetPassword(in ResetPasswordInput) error {
 			return err
 		}
 
-		if err := tx.Model(&model.User{}).Where("id = ?", token.UserID).Update("password", string(passwordHash)).Error; err != nil {
+		if err := tx.Model(&model.User{}).Where("id = ?", user.ID).Update("password", string(passwordHash)).Error; err != nil {
 			return err
 		}
-
-		if err := tx.Model(&model.PasswordResetToken{}).Where("id = ?", token.ID).Update("used_at", now).Error; err != nil {
+		if err := tx.Model(&otp).Update("used_at", now).Error; err != nil {
 			return err
 		}
-		return tx.Model(&model.RefreshToken{}).Where("user_id = ? AND revoked_at IS NULL", token.UserID).Update("revoked_at", now).Error
+		return tx.Model(&model.RefreshToken{}).Where("user_id = ? AND revoked_at IS NULL", user.ID).Update("revoked_at", now).Error
 	})
+	if err != nil {
+		return err
+	}
+	return otpResult
 }
 
 func (s *AuthService) issueToken(user model.User, sessionID uuid.UUID) (string, error) {
