@@ -28,11 +28,11 @@ type registerRequest struct {
 func (h *AuthHandler) RequestRegisterOTP(c fiber.Ctx) error {
 	var req registerRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	if req.Password != req.ConfirmPassword {
-		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "konfirmasi password tidak sama"})
+		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "passwords do not match"})
 	}
 
 	err := h.svc.RequestRegisterOTP(service.RegisterInput{
@@ -53,17 +53,17 @@ func (h *AuthHandler) RequestRegisterOTP(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrOTPSendFailed):
 			return response.Error(c, fiber.StatusBadGateway, err.Error())
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal mengirim kode OTP")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to send OTP code")
 		}
 	}
 
-	return response.Success(c, fiber.StatusOK, "Kode OTP telah dikirim ke email", nil)
+	return response.Success(c, fiber.StatusOK, "OTP code has been sent to email", nil)
 }
 
 func (h *AuthHandler) VerifyRegisterOTP(c fiber.Ctx) error {
 	var req otpRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	user, err := h.svc.VerifyRegisterOTP(req.Email, req.Code)
@@ -76,7 +76,7 @@ func (h *AuthHandler) VerifyRegisterOTP(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrInvalidOTP):
 			return response.Error(c, fiber.StatusUnprocessableEntity, err.Error())
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal verifikasi OTP")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to verify OTP")
 		}
 	}
 
@@ -91,7 +91,7 @@ type otpRequest struct {
 func (h *AuthHandler) RequestLoginOTP(c fiber.Ctx) error {
 	var req loginRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	err := h.svc.RequestLoginOTP(service.LoginInput{Email: req.Email, Password: req.Password})
@@ -104,17 +104,17 @@ func (h *AuthHandler) RequestLoginOTP(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrOTPSendFailed):
 			return response.Error(c, fiber.StatusBadGateway, err.Error())
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal mengirim kode OTP")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to send OTP code")
 		}
 	}
 
-	return response.Success(c, fiber.StatusOK, "Kode OTP telah dikirim ke email", nil)
+	return response.Success(c, fiber.StatusOK, "OTP code has been sent to email", nil)
 }
 
 func (h *AuthHandler) VerifyLoginOTP(c fiber.Ctx) error {
 	var req otpRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	token, refresh, user, err := h.svc.VerifyLoginOTP(req.Email, req.Code)
@@ -125,7 +125,7 @@ func (h *AuthHandler) VerifyLoginOTP(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrInvalidOTP), errors.Is(err, service.ErrInvalidCredentials):
 			return response.Error(c, fiber.StatusUnprocessableEntity, err.Error())
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal verifikasi OTP")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to verify OTP")
 		}
 	}
 
@@ -148,7 +148,7 @@ type refreshRequest struct {
 func (h *AuthHandler) Refresh(c fiber.Ctx) error {
 	var req refreshRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	token, refresh, err := h.svc.Refresh(req.RefreshToken)
@@ -156,7 +156,7 @@ func (h *AuthHandler) Refresh(c fiber.Ctx) error {
 		if errors.Is(err, service.ErrInvalidRefresh) {
 			return response.Error(c, fiber.StatusUnauthorized, err.Error())
 		}
-		return response.Error(c, fiber.StatusInternalServerError, "gagal memperbarui token")
+		return response.Error(c, fiber.StatusInternalServerError, "failed to refresh token")
 	}
 
 	return response.Success(c, fiber.StatusOK, "Token refreshed successfully", fiber.Map{
@@ -173,11 +173,11 @@ func (h *AuthHandler) Logout(c fiber.Ctx) error {
 	var req logoutRequest
 	_ = c.Bind().Body(&req)
 	if req.RefreshToken == "" {
-		return response.Error(c, fiber.StatusBadRequest, "refresh_token wajib diisi")
+		return response.Error(c, fiber.StatusBadRequest, "refresh_token is required")
 	}
 
 	if err := h.svc.Logout(currentUserID(c), req.RefreshToken); err != nil {
-		return response.Error(c, fiber.StatusInternalServerError, "gagal logout")
+		return response.Error(c, fiber.StatusInternalServerError, "failed to logout")
 	}
 	return response.Success(c, fiber.StatusOK, "Logout successful", nil)
 }
@@ -198,7 +198,7 @@ type updateProfileRequest struct {
 func (h *AuthHandler) UpdateProfile(c fiber.Ctx) error {
 	var req updateProfileRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	user, err := h.svc.UpdateProfile(currentUserID(c), req.Name, req.Email)
@@ -209,7 +209,7 @@ func (h *AuthHandler) UpdateProfile(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrInvalidName), errors.Is(err, service.ErrInvalidEmail):
 			return response.ValidationError(c, "Validation failed", map[string]string{"input": err.Error()})
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal memperbarui profil")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to update profile")
 		}
 	}
 
@@ -223,7 +223,7 @@ type forgotPasswordRequest struct {
 func (h *AuthHandler) ForgotPassword(c fiber.Ctx) error {
 	var req forgotPasswordRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	err := h.svc.ForgotPassword(req.Email)
@@ -236,7 +236,7 @@ func (h *AuthHandler) ForgotPassword(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrOTPSendFailed):
 			return response.Error(c, fiber.StatusBadGateway, err.Error())
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal memproses permintaan")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to process request")
 		}
 	}
 
@@ -253,11 +253,11 @@ type resetPasswordRequest struct {
 func (h *AuthHandler) ResetPassword(c fiber.Ctx) error {
 	var req resetPasswordRequest
 	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "payload tidak valid")
+		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
 	if req.NewPassword != req.ConfirmPassword {
-		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "konfirmasi password tidak sama"})
+		return response.ValidationError(c, "Validation failed", map[string]string{"confirm_password": "passwords do not match"})
 	}
 
 	err := h.svc.ResetPassword(service.ResetPasswordInput{Email: req.Email, Code: req.Code, NewPassword: req.NewPassword})
@@ -270,7 +270,7 @@ func (h *AuthHandler) ResetPassword(c fiber.Ctx) error {
 		case errors.Is(err, service.ErrWeakPassword):
 			return response.ValidationError(c, "Validation failed", map[string]string{"new_password": err.Error()})
 		default:
-			return response.Error(c, fiber.StatusInternalServerError, "gagal mereset password")
+			return response.Error(c, fiber.StatusInternalServerError, "failed to reset password")
 		}
 	}
 

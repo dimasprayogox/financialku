@@ -19,11 +19,11 @@ import (
 )
 
 var (
-	ErrInvalidOTP    = errors.New("kode OTP tidak valid atau kedaluwarsa")
-	ErrOTPTooMany    = errors.New("terlalu banyak percobaan, minta kode baru")
-	ErrOTPThrottled  = errors.New("tunggu sebelum meminta kode baru")
-	ErrOTPRequired   = errors.New("verifikasi OTP diperlukan")
-	ErrOTPSendFailed = errors.New("gagal mengirim kode OTP ke email")
+	ErrInvalidOTP    = errors.New("invalid or expired OTP code")
+	ErrOTPTooMany    = errors.New("too many attempts, request a new code")
+	ErrOTPThrottled  = errors.New("please wait before requesting a new code")
+	ErrOTPRequired   = errors.New("OTP verification required")
+	ErrOTPSendFailed = errors.New("failed to send OTP code ke email")
 )
 
 // ponytail: no Redis; OTP request throttle uses last row created_at in DB

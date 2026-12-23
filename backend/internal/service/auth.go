@@ -15,12 +15,12 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("email atau password salah")
-	ErrEmailRegistered    = errors.New("email sudah terdaftar")
-	ErrInvalidRefresh     = errors.New("refresh token tidak valid atau kedaluwarsa")
-	ErrInvalidName        = errors.New("nama wajib diisi")
-	ErrInvalidEmail       = errors.New("format email tidak valid")
-	ErrWeakPassword       = errors.New("password minimal 8 karakter")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrEmailRegistered    = errors.New("email already registered")
+	ErrInvalidRefresh     = errors.New("invalid or expired refresh token")
+	ErrInvalidName        = errors.New("name is required")
+	ErrInvalidEmail       = errors.New("invalid email format")
+	ErrWeakPassword       = errors.New("password must be at least 8 characters")
 )
 
 // ponytail: email uniqueness only via DB constraint, add pre-check when friendly errors matter
