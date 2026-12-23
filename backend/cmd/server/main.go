@@ -43,6 +43,12 @@ func main() {
 	authService := service.NewAuthService(db, cfg, otpSender)
 	authHandler := handler.NewAuthHandler(authService)
 
+	incomeService := service.NewIncomeService(db)
+	incomeHandler := handler.NewIncomeHandler(incomeService)
+
+	expenseService := service.NewExpenseService(db)
+	expenseHandler := handler.NewExpenseHandler(expenseService)
+
 	app := fiber.New(fiber.Config{
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			code := fiber.StatusInternalServerError
@@ -86,7 +92,7 @@ func main() {
 		})
 	})
 
-	router.Register(app, authService, authHandler)
+	router.Register(app, authService, authHandler, incomeHandler, expenseHandler)
 
 	log.Info("server starting", "port", cfg.Port, "env", cfg.AppEnv)
 	if err := app.Listen(":" + cfg.Port); err != nil {
