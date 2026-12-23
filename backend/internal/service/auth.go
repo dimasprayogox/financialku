@@ -21,6 +21,7 @@ var (
 	ErrInvalidName        = errors.New("name is required")
 	ErrInvalidEmail       = errors.New("invalid email format")
 	ErrWeakPassword       = errors.New("password must be at least 8 characters")
+	ErrInvalidPaydayDay   = errors.New("payday_day must be between 1 and 31")
 )
 
 // ponytail: email uniqueness only via DB constraint, add pre-check when friendly errors matter
@@ -59,10 +60,11 @@ func (s *AuthService) Register(in RegisterInput) (model.AuthUser, error) {
 	}
 
 	user := model.User{
-		ID:       uuid.New(),
-		Name:     name,
-		Email:    email,
-		Password: string(hash),
+		ID:        uuid.New(),
+		Name:      name,
+		Email:     email,
+		Password:  string(hash),
+		PaydayDay: 25,
 	}
 
 	if err := s.db.Create(&user).Error; err != nil {
@@ -72,7 +74,7 @@ func (s *AuthService) Register(in RegisterInput) (model.AuthUser, error) {
 		return model.AuthUser{}, err
 	}
 
-	return model.AuthUser{ID: user.ID, Name: user.Name, Email: user.Email}, nil
+	return authUser(user), nil
 }
 
 type LoginInput struct {
@@ -101,7 +103,7 @@ func (s *AuthService) Login(in LoginInput) (string, string, model.AuthUser, erro
 		return "", "", model.AuthUser{}, err
 	}
 
-	return token, refresh, model.AuthUser{ID: user.ID, Name: user.Name, Email: user.Email}, nil
+	return token, refresh, authUser(user), nil
 }
 
 func (s *AuthService) Me(userID uuid.UUID) (model.AuthUser, error) {
@@ -109,10 +111,10 @@ func (s *AuthService) Me(userID uuid.UUID) (model.AuthUser, error) {
 	if err := s.db.First(&user, "id = ?", userID).Error; err != nil {
 		return model.AuthUser{}, err
 	}
-	return model.AuthUser{ID: user.ID, Name: user.Name, Email: user.Email}, nil
+	return authUser(user), nil
 }
 
-func (s *AuthService) UpdateProfile(userID uuid.UUID, name, email string) (model.AuthUser, error) {
+func (s *AuthService) UpdateProfile(userID uuid.UUID, name, email string, paydayDay *int) (model.AuthUser, error) {
 	name = strings.TrimSpace(name)
 	email = strings.ToLower(strings.TrimSpace(email))
 	if name == "" {
@@ -121,22 +123,35 @@ func (s *AuthService) UpdateProfile(userID uuid.UUID, name, email string) (model
 	if !validEmail(email) {
 		return model.AuthUser{}, ErrInvalidEmail
 	}
+	if paydayDay != nil && (*paydayDay < 1 || *paydayDay > 31) {
+		return model.AuthUser{}, ErrInvalidPaydayDay
+	}
 
 	var user model.User
 	if err := s.db.First(&user, "id = ?", userID).Error; err != nil {
 		return model.AuthUser{}, err
 	}
 
-	user.Name = name
-	user.Email = email
-	if err := s.db.Model(&user).Updates(map[string]any{"name": name, "email": email}).Error; err != nil {
+	updates := map[string]any{"name": name, "email": email}
+	if paydayDay != nil {
+		updates["payday_day"] = *paydayDay
+	}
+	if err := s.db.Model(&user).Updates(updates).Error; err != nil {
 		if isUniqueViolation(err) {
 			return model.AuthUser{}, ErrEmailRegistered
 		}
 		return model.AuthUser{}, err
 	}
+	if paydayDay != nil {
+		user.PaydayDay = *paydayDay
+	}
+	user.Name, user.Email = name, email
 
-	return model.AuthUser{ID: user.ID, Name: name, Email: email}, nil
+	return authUser(user), nil
+}
+
+func authUser(u model.User) model.AuthUser {
+	return model.AuthUser{ID: u.ID, Name: u.Name, Email: u.Email, PaydayDay: u.PaydayDay}
 }
 
 func (s *AuthService) ForgotPassword(email string) error {

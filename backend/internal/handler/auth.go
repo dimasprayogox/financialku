@@ -191,8 +191,9 @@ func (h *AuthHandler) Me(c fiber.Ctx) error {
 }
 
 type updateProfileRequest struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	PaydayDay *int   `json:"payday_day"`
 }
 
 func (h *AuthHandler) UpdateProfile(c fiber.Ctx) error {
@@ -201,13 +202,15 @@ func (h *AuthHandler) UpdateProfile(c fiber.Ctx) error {
 		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
-	user, err := h.svc.UpdateProfile(currentUserID(c), req.Name, req.Email)
+	user, err := h.svc.UpdateProfile(currentUserID(c), req.Name, req.Email, req.PaydayDay)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrEmailRegistered):
 			return response.Error(c, fiber.StatusConflict, err.Error())
 		case errors.Is(err, service.ErrInvalidName), errors.Is(err, service.ErrInvalidEmail):
 			return response.ValidationError(c, "Validation failed", map[string]string{"input": err.Error()})
+		case errors.Is(err, service.ErrInvalidPaydayDay):
+			return response.ValidationError(c, "Validation failed", map[string]string{"payday_day": err.Error()})
 		default:
 			return response.Error(c, fiber.StatusInternalServerError, "failed to update profile")
 		}
