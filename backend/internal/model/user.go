@@ -11,6 +11,7 @@ type User struct {
 	Name      string    `gorm:"type:varchar(100);not null"`
 	Email     string    `gorm:"type:varchar(255);uniqueIndex;not null"`
 	Password  string    `gorm:"type:varchar(255);not null"`
+	PaydayDay int       `gorm:"not null;default:25" json:"payday_day"`
 	CreatedAt time.Time `gorm:"not null"`
 	UpdatedAt time.Time `gorm:"not null"`
 }

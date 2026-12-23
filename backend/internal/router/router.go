@@ -14,7 +14,7 @@ import (
 	"financialku/pkg/response"
 )
 
-func Register(app *fiber.App, authSvc *service.AuthService, authHandler *handler.AuthHandler, incomeHandler *handler.IncomeHandler, expenseHandler *handler.ExpenseHandler) {
+func Register(app *fiber.App, authSvc *service.AuthService, authHandler *handler.AuthHandler, incomeHandler *handler.IncomeHandler, expenseHandler *handler.ExpenseHandler, dashboardHandler *handler.DashboardHandler) {
 	api := app.Group("/api/v1")
 
 	authLimiter := limiter.New(limiter.Config{
@@ -65,4 +65,12 @@ func Register(app *fiber.App, authSvc *service.AuthService, authHandler *handler
 	expenses.Post("/", expenseHandler.Create)
 	expenses.Put("/:id", expenseHandler.Update)
 	expenses.Delete("/:id", expenseHandler.Delete)
+
+	dashboard := api.Group("/dashboard", middleware.Auth(authSvc))
+	dashboard.Get("/summary", dashboardHandler.Summary)
+	dashboard.Get("/chart", dashboardHandler.Chart)
+	dashboard.Get("/categories", dashboardHandler.Categories)
+	dashboard.Get("/recent-transactions", dashboardHandler.RecentTransactions)
+	dashboard.Get("/sources", dashboardHandler.Sources)
+	dashboard.Get("/expense-categories", dashboardHandler.ExpenseCategories)
 }

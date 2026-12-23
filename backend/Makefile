@@ -4,7 +4,7 @@ DB_PASSWORD ?= password
 DB_NAME ?= financialku
 
 migrate-up:
-	go run github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 -path internal/database/migrations -database "$(DB_URL)" up
+	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 -path internal/database/migrations -database "$(DB_URL)" up
 
 migrate-down:
-	go run github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 -path internal/database/migrations -database "$(DB_URL)" down 1
+	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 -path internal/database/migrations -database "$(DB_URL)" down 1
