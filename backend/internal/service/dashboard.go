@@ -298,8 +298,7 @@ func (s *DashboardService) RecentTransactions(userID uuid.UUID, limit int) ([]Re
 	expenseQ := s.db.Model(&model.Expense{}).
 		Select("id, 'expense' AS type, amount, category AS label, transaction_date, description").
 		Where("user_id = ?", userID)
-	union := s.db.Raw("(? UNION ALL ?) AS t", incomeQ, expenseQ)
-	if err := s.db.Table("(?)", union).
+	if err := s.db.Table("(? UNION ALL ?) AS t", incomeQ, expenseQ).
 		Order("transaction_date DESC, id DESC").Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
