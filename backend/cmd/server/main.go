@@ -35,7 +35,7 @@ func main() {
 
 	var otpSender service.OTPSender
 	if cfg.SMTPHost != "" && cfg.SMTPUsername != "" && cfg.SMTPPassword != "" {
-		otpSender = mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom)
+		otpSender = mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.OTPDomain)
 	} else {
 		log.Warn("SMTP belum dikonfigurasi, OTP tidak akan terkirim")
 	}

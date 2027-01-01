@@ -35,6 +35,7 @@ type Config struct {
 	SMTPFrom     string
 	OTPTTL       time.Duration
 	OTPMaxTries  int
+	OTPDomain    string
 }
 
 func Load() Config {
@@ -64,6 +65,7 @@ func Load() Config {
 		SMTPFrom:     os.Getenv("SMTP_FROM"),
 		OTPTTL:       10 * time.Minute,
 		OTPMaxTries:  5,
+		OTPDomain:    env("OTP_DOMAIN", "financialku.dimaaspryg.my.id"),
 	}
 
 	if cfg.JWTSecret == "" {
