@@ -151,6 +151,7 @@ export function RegisterPage() {
           <OtpInput
             id="register-code"
             label="Kode OTP"
+            autoComplete="one-time-code"
             value={code}
             error={fieldErrors.code}
             onChange={setCode}
