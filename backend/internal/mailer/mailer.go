@@ -20,9 +20,6 @@ func New(host, port, username, password, from string) *Mailer {
 
 func (m *Mailer) SendOTP(to, purpose, code string) error {
 	subject := "Kode verifikasi"
-	if purpose == "login" {
-		subject = "Kode verifikasi login"
-	}
 	if purpose == "reset" {
 		subject = "Kode reset password"
 	}
