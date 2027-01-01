@@ -22,7 +22,6 @@ var (
 	ErrInvalidOTP    = errors.New("invalid or expired OTP code")
 	ErrOTPTooMany    = errors.New("too many attempts, request a new code")
 	ErrOTPThrottled  = errors.New("please wait before requesting a new code")
-	ErrOTPRequired   = errors.New("OTP verification required")
 	ErrOTPSendFailed = errors.New("failed to send OTP code ke email")
 )
 
@@ -173,63 +172,6 @@ func (s *AuthService) VerifyRegisterOTP(email, code string) (model.AuthUser, err
 		return model.AuthUser{}, otpResult
 	}
 	return model.AuthUser{ID: user.ID, Name: user.Name, Email: user.Email}, nil
-}
-
-func (s *AuthService) RequestLoginOTP(in LoginInput) error {
-	email := strings.ToLower(strings.TrimSpace(in.Email))
-
-	var user model.User
-	if err := s.db.Where("email = ?", email).First(&user).Error; err != nil {
-		return ErrInvalidCredentials
-	}
-	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(in.Password)) != nil {
-		return ErrInvalidCredentials
-	}
-
-	return s.sendOTP(email, "login", nil)
-}
-
-func (s *AuthService) VerifyLoginOTP(email, code string) (string, string, model.AuthUser, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-
-	var user model.User
-	var otpResult error
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		otp, err := lockValidOTP(tx, email, "login", s.cfg.OTPMaxTries)
-		if err != nil {
-			return err
-		}
-		if !otpMatches(otp, code) {
-			if err := tx.Model(&otp).Update("attempts", otp.Attempts+1).Error; err != nil {
-				return err
-			}
-			otpResult = ErrInvalidOTP
-			return nil
-		}
-		if err := tx.Model(&otp).Update("used_at", time.Now()).Error; err != nil {
-			return err
-		}
-		return tx.Where("email = ?", email).First(&user).Error
-	})
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", "", model.AuthUser{}, ErrInvalidCredentials
-		}
-		return "", "", model.AuthUser{}, err
-	}
-	if otpResult != nil {
-		return "", "", model.AuthUser{}, otpResult
-	}
-
-	refresh, sid, err := s.issueRefresh(user.ID)
-	if err != nil {
-		return "", "", model.AuthUser{}, err
-	}
-	token, err := s.issueToken(user, sid)
-	if err != nil {
-		return "", "", model.AuthUser{}, err
-	}
-	return token, refresh, model.AuthUser{ID: user.ID, Name: user.Name, Email: user.Email}, nil
 }
 
 // ponytail: lock is on the latest unused row; concurrent verify either waits or fails closed

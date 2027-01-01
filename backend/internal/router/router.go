@@ -42,8 +42,7 @@ func Register(app *fiber.App, authSvc *service.AuthService, authHandler *handler
 
 	auth.Post("/register/request-otp", authLimiter, otpEmailLimiter, authHandler.RequestRegisterOTP)
 	auth.Post("/register/verify-otp", authLimiter, authHandler.VerifyRegisterOTP)
-	auth.Post("/login/request-otp", authLimiter, otpEmailLimiter, authHandler.RequestLoginOTP)
-	auth.Post("/login/verify-otp", authLimiter, authHandler.VerifyLoginOTP)
+	auth.Post("/login", authLimiter, authHandler.Login)
 	auth.Post("/refresh", authHandler.Refresh, authLimiter)
 	auth.Post("/forgot-password", authHandler.ForgotPassword, authLimiter)
 	auth.Post("/reset-password", authHandler.ResetPassword, authLimiter)

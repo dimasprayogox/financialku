@@ -60,7 +60,7 @@ func TestRegisterOTPFlow(t *testing.T) {
 	}
 }
 
-func TestLoginOTPFlow(t *testing.T) {
+func TestLoginWithoutOTP(t *testing.T) {
 	s, m, _ := newOTPService(t)
 	email := fmt.Sprintf("otplogin-%d@example.com", time.Now().UnixNano())
 	if err := s.RequestRegisterOTP(RegisterInput{Name: "U", Email: email, Password: "password123"}); err != nil {
@@ -70,24 +70,19 @@ func TestLoginOTPFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.RequestLoginOTP(LoginInput{Email: email, Password: "wrongpass"}); err == nil {
-		t.Fatal("password salah harus ditolak")
+	if _, _, _, err := s.Login(LoginInput{Email: email, Password: "wrongpass"}); err != ErrInvalidCredentials {
+		t.Fatalf("password salah harus ditolak dengan ErrInvalidCredentials, dapat %v", err)
 	}
-	if err := s.RequestLoginOTP(LoginInput{Email: email, Password: "password123"}); err != nil {
-		t.Fatal(err)
-	}
-	code := m.lastCode
 
-	// belum verify -> tidak ada token yang diterbitkan
-	tok, ref, _, err := s.VerifyLoginOTP(email, code)
+	tok, ref, user, err := s.Login(LoginInput{Email: email, Password: "password123"})
 	if err != nil {
-		t.Fatalf("verify login gagal: %v", err)
+		t.Fatalf("login gagal: %v", err)
 	}
 	if tok == "" || ref == "" {
-		t.Fatal("token harus terbit setelah OTP login terverifikasi")
+		t.Fatal("token harus langsung terbit tanpa OTP")
 	}
-	if _, _, _, err := s.VerifyLoginOTP(email, code); err == nil {
-		t.Fatal("OTP bekas harus ditolak")
+	if user.Email != email {
+		t.Fatal("user salah")
 	}
 }
 

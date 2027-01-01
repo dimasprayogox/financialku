@@ -88,45 +88,23 @@ type otpRequest struct {
 	Code  string `json:"code"`
 }
 
-func (h *AuthHandler) RequestLoginOTP(c fiber.Ctx) error {
+type loginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (h *AuthHandler) Login(c fiber.Ctx) error {
 	var req loginRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
 	}
 
-	err := h.svc.RequestLoginOTP(service.LoginInput{Email: req.Email, Password: req.Password})
+	token, refresh, user, err := h.svc.Login(service.LoginInput{Email: req.Email, Password: req.Password})
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrInvalidCredentials):
+		if errors.Is(err, service.ErrInvalidCredentials) {
 			return response.Error(c, fiber.StatusUnauthorized, err.Error())
-		case errors.Is(err, service.ErrOTPThrottled):
-			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
-		case errors.Is(err, service.ErrOTPSendFailed):
-			return response.Error(c, fiber.StatusBadGateway, err.Error())
-		default:
-			return response.Error(c, fiber.StatusInternalServerError, "failed to send OTP code")
 		}
-	}
-
-	return response.Success(c, fiber.StatusOK, "OTP code has been sent to email", nil)
-}
-
-func (h *AuthHandler) VerifyLoginOTP(c fiber.Ctx) error {
-	var req otpRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Error(c, fiber.StatusBadRequest, "invalid payload")
-	}
-
-	token, refresh, user, err := h.svc.VerifyLoginOTP(req.Email, req.Code)
-	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrOTPTooMany):
-			return response.Error(c, fiber.StatusTooManyRequests, err.Error())
-		case errors.Is(err, service.ErrInvalidOTP), errors.Is(err, service.ErrInvalidCredentials):
-			return response.Error(c, fiber.StatusUnprocessableEntity, err.Error())
-		default:
-			return response.Error(c, fiber.StatusInternalServerError, "failed to verify OTP")
-		}
+		return response.Error(c, fiber.StatusInternalServerError, "failed to login")
 	}
 
 	return response.Success(c, fiber.StatusOK, "Login successful", fiber.Map{
@@ -134,11 +112,6 @@ func (h *AuthHandler) VerifyLoginOTP(c fiber.Ctx) error {
 		"refresh_token": refresh,
 		"user":          user,
 	})
-}
-
-type loginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
 }
 
 type refreshRequest struct {
