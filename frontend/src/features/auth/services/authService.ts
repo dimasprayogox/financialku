@@ -10,12 +10,8 @@ export async function verifyRegisterOTP(input: { email: string; code: string }):
   return res.data.data;
 }
 
-export async function requestLoginOTP(input: { email: string; password: string }) {
-  await api.post<APIResponse<null>>("/auth/login/request-otp", input);
-}
-
-export async function verifyLoginOTP(input: { email: string; code: string }): Promise<AuthTokens> {
-  const res = await api.post<APIResponse<AuthTokens>>("/auth/login/verify-otp", input);
+export async function login(input: { email: string; password: string }): Promise<AuthTokens> {
+  const res = await api.post<APIResponse<AuthTokens>>("/auth/login", input);
   return res.data.data;
 }
 
