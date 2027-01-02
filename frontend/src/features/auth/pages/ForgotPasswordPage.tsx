@@ -107,6 +107,7 @@ export function ForgotPasswordPage() {
           <OtpInput
             id="reset-code"
             label="Kode OTP"
+            autoComplete="one-time-code"
             value={code}
             error={fieldErrors.code}
             onChange={setCode}

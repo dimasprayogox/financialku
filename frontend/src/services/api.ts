@@ -41,42 +41,66 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Endpoints that must never trigger a refresh-retry loop: they either are the
-// refresh call itself or require a token that is already invalid.
+// Endpoints yang tidak boleh memicu refresh-retry: panggilan refresh itu
+// sendiri, atau endpoint publik yang memang tidak butuh access token.
 const NO_REFRESH_PATHS = ["/auth/refresh", "/auth/login", "/auth/register/verify-otp"];
 
 function isRefreshableRequest(url: string): boolean {
   return !NO_REFRESH_PATHS.some((path) => url.includes(path));
 }
 
-let refreshing: Promise<string | null> | null = null;
+// BASE_URL Vite selalu berakhiran "/" (default "/"). Tanpa basename di router,
+// halaman login ada di `${BASE_URL}login`.
+const LOGIN_PATH = `${import.meta.env.BASE_URL || "/"}login`.replace(/\/{2,}/g, "/");
+
+// Redirect ke halaman login paling banyak sekali per load. Tanpa ini, beberapa
+// request 401 yang gagal refresh bersamaan (atau loop reload) memicu
+// location.assign berulang dan halaman terlihat "refresh terus".
+let redirectingToLogin = false;
+
+// Dipanggil setelah login sukses supaya 401 berikutnya di tab yang sama
+// (tanpa reload) masih bisa memicu redirect.
+export function resetLoginRedirect(): void {
+  redirectingToLogin = false;
+}
+
+function redirectToLogin(): void {
+  if (redirectingToLogin) return;
+  redirectingToLogin = true;
+  if (window.location.pathname === LOGIN_PATH) return;
+  window.location.assign(LOGIN_PATH);
+}
+
+type RefreshResult = { token: string } | { reason: "rejected" | "unavailable" };
+type RetriableConfig = AxiosRequestConfig & { _retried?: boolean };
+
+let refreshing: Promise<RefreshResult> | null = null;
 
 // Deduplicated refresh: concurrent 401s await the same in-flight request.
-function refreshAccessToken(): Promise<string | null> {
+function refreshAccessToken(): Promise<RefreshResult> {
   if (refreshing) return refreshing;
 
   const refresh = tokenStore.getRefresh();
   if (!refresh) {
-    return Promise.resolve(null);
+    // Tidak ada refresh token: sesi memang sudah tidak bisa dipulihkan.
+    return Promise.resolve<RefreshResult>({ reason: "rejected" });
   }
 
   refreshing = axios
     .post<APIResponse<AuthTokens>>(`${baseURL}/auth/refresh`, { refresh_token: refresh })
-    .then((res) => {
+    .then((res): RefreshResult => {
       const data = res.data?.data;
-      if (!data?.token) return null;
+      if (!data?.token) return { reason: "rejected" };
       // Backend rotates the refresh token; persist the new pair.
       tokenStore.setTokens(data.token, data.refresh_token ?? refresh);
-      return data.token;
+      return { token: data.token };
     })
-    .catch((err: unknown) => {
-      // Only drop the session when the server actually rejected the refresh token.
-      // A network hiccup should not sign the user out.
+    .catch((err: unknown): RefreshResult => {
+      // Server menolak refresh token: sesi tidak bisa dipulihkan.
+      // Error jaringan/CORS dianggap sementara supaya user tidak tiba-tiba logout.
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-      if (status === 401 || status === 403) {
-        tokenStore.clear();
-      }
-      return null;
+      if (status === 401 || status === 403) return { reason: "rejected" };
+      return { reason: "unavailable" };
     })
     .finally(() => {
       refreshing = null;
@@ -88,23 +112,27 @@ function refreshAccessToken(): Promise<string | null> {
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<APIResponse<unknown>>) => {
-    const original = error.config as (AxiosRequestConfig & { _retried?: boolean }) | undefined;
+    const original = error.config as RetriableConfig | undefined;
     const status = error.response?.status;
     const url = original?.url || "";
 
     if (status === 401 && original && !original._retried && isRefreshableRequest(url)) {
       original._retried = true;
 
-      const token = await refreshAccessToken();
-      if (token) {
-        original.headers = { ...(original.headers || {}), Authorization: `Bearer ${token}` };
+      const result = await refreshAccessToken();
+      if ("token" in result) {
+        original.headers = { ...(original.headers || {}), Authorization: `Bearer ${result.token}` };
         return api.request(original as InternalAxiosRequestConfig);
       }
 
-      // Refresh failed: session is gone. Send the user back to login.
-      if (window.location.pathname !== "/login") {
-        window.location.assign("/login");
+      if (result.reason === "rejected") {
+        // Sesi benar-benar tidak bisa dipulihkan: bersihkan token lokal supaya
+        // AuthProvider berhenti memanggil /auth/me dan redirect hanya sekali.
+        tokenStore.clear();
+        redirectToLogin();
       }
+      // "unavailable" (jaringan/CORS): biarkan sesi apa adanya, jangan redirect
+      // berulang. request yang gagal akan menampilkan pesan error di halaman.
     }
 
     return Promise.reject(error);

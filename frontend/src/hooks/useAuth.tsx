@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
-import { api, tokenStore } from "../services/api";
+import axios from "axios";
+import { api, resetLoginRedirect, tokenStore } from "../services/api";
 import type { APIResponse, User } from "../types";
 
 interface AuthContextValue {
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     async function load() {
       if (!tokenStore.getAccess()) {
+        tokenStore.clear();
         setLoading(false);
         return;
       }
@@ -29,8 +31,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(res.data.data);
           tokenStore.setUser(res.data.data);
         }
-      } catch {
-        if (active) setUser(null);
+      } catch (err) {
+        // Hanya respon 401 yang berarti token tidak valid. Error jaringan tidak
+        // boleh menghapus sesi (token mungkin masih berlaku saat online).
+        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+        if (status === 401) {
+          tokenStore.clear();
+          if (active) setUser(null);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -44,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback((token: string, refresh: string, nextUser: User) => {
     tokenStore.setTokens(token, refresh);
     tokenStore.setUser(nextUser);
+    resetLoginRedirect();
     setUser(nextUser);
   }, []);
 
